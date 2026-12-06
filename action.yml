@@ -2,18 +2,24 @@
 # Action and the GitLab CI component").
 #
 # It holds no CLI source. It downloads the released binary for a PINNED
-# version through the same install script every customer uses, which verifies
-# the download's checksum against the release's checksums.txt before anything
-# runs (and its cosign signature when cosign is on the runner), then runs the
-# gate and hands the SARIF to GitHub code scanning. With `command: registry`
+# version through the same install script every customer uses. For the
+# release of this file (the default `version`), the step first checks
+# checksums.txt of the host against the sha256 that the release wrote here,
+# and install.sh against its line in that list, before the script runs; the
+# script then checks the binary against that list (and the TuxCare signature
+# of the list where openssl is on the runner). Another `version` has no pin
+# here: the step warns, and only the script of that release checks its
+# download. Then it runs the gate and hands the SARIF to GitHub code
+# scanning. With `command: registry`
 # it writes the registry credential into a directory for the job, for the
 # job's own install step, and runs no gate (doc 03, "securechain registry").
 # "latest" is never used: a gate whose binary changes under a pipeline is not
 # a gate.
 #
-# This file is rendered by the release pipeline: v0.1.109 is the CLI
+# This file is rendered by the release pipeline: v0.1.110 is the CLI
 # release the wrapper was published with, and the wrapper's own tag is that
-# same version. Edit the source in the securechain-cli repository under
+# same version; ad88d01aeef079a0192584dfd9c84a7dd7bee953add1154d7d7efa1c77733326 is the sha256 of checksums.txt of
+# that release (SC-6075). Edit the source in the securechain-cli repository under
 # tools/release/github-action/, never this copy.
 name: SecureChain
 description: Run the SecureChain CLI gate (securechain check) against this repository and upload its SARIF to code scanning
@@ -25,10 +31,12 @@ branding:
 inputs:
   version:
     description: >-
-      SecureChain CLI release to run, as vX.Y.Z. Pinned and checksum-verified;
-      the default is the release this wrapper was published with.
+      SecureChain CLI release to run, as vX.Y.Z. The default is the release
+      this wrapper was published with, whose checksums.txt the wrapper pins.
+      Another release is checked only by its own install script, with a
+      warning: use the action at the tag of that release to pin it.
     required: false
-    default: "v0.1.109"
+    default: "v0.1.110"
   command:
     description: >-
       The subcommand to run. `check` is the gate; `status` reads without
@@ -116,6 +124,17 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+      # The pin of the release (SC-6075): ad88d01aeef079a0192584dfd9c84a7dd7bee953add1154d7d7efa1c77733326 is the sha256
+      # of checksums.txt of v0.1.110, which the release wrote into this
+      # file after it checked the TuxCare signature of the list. The step
+      # checks the checksums.txt of the host against the pin, then
+      # install.sh against its line in that list, and gives the script the
+      # checked list (TUXCARE_CHECKSUMS_FILE): the script checks the binary
+      # against it and reads no second list. A host that serves another
+      # script or another list stops here, before anything runs. Another
+      # `version` has no pin in this file: the step warns and runs the
+      # script of that release as the host serves it, as before SC-6075
+      # (G7); the action at the tag of that version pins it.
       run: |
         set -eu
         ver="$VERSION"
@@ -123,16 +142,52 @@ runs:
         base="https://repo.tuxcare.cloud/get"
         bin="$RUNNER_TEMP/securechain-bin"
         mkdir -p "$bin"
-        # The install script of the SAME release, so the wrapper and the
-        # binary can never disagree about how a download is verified.
-        curl -fsSL "$base/$ver/install.sh" -o "$RUNNER_TEMP/securechain-install.sh"
+        pin_version="v0.1.110"
+        pin_sums="ad88d01aeef079a0192584dfd9c84a7dd7bee953add1154d7d7efa1c77733326"
+        sha256_of() {
+          if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1" | cut -d' ' -f1
+          elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | cut -d' ' -f1
+          fi
+        }
+        sums=""
+        if [ "$ver" = "$pin_version" ]; then
+          sums="$RUNNER_TEMP/securechain-checksums.txt"
+          curl -fsSL "$base/$ver/checksums.txt" -o "$sums"
+          got=$(sha256_of "$sums")
+          if [ -z "$got" ]; then
+            echo "::error::neither sha256sum nor shasum is on the runner, so the step cannot check the download of $ver: install one of them"
+            exit 5
+          fi
+          if [ "$got" != "$pin_sums" ]; then
+            echo "::error::checksums.txt of $ver from $base has the sha256 $got, not $pin_sums, the pin of this action: these are not the files that TuxCare released, so nothing was installed. Please report it to TuxCare support."
+            exit 7
+          fi
+          want=$(sed -n 's/^\([0-9a-f]\{64\}\)  install\.sh$/\1/p' "$sums" | head -n 1)
+          if [ -z "$want" ]; then
+            echo "::error::the pinned checksums.txt of $ver has no line for install.sh, so nothing was installed. Please report it to TuxCare support."
+            exit 7
+          fi
+          curl -fsSL "$base/$ver/install.sh" -o "$RUNNER_TEMP/securechain-install.sh"
+          got=$(sha256_of "$RUNNER_TEMP/securechain-install.sh")
+          if [ "$got" != "$want" ]; then
+            echo "::error::install.sh of $ver from $base has the sha256 $got, not $want of the pinned checksums.txt: this is not the script that TuxCare released, so it did not run. Please report it to TuxCare support."
+            exit 7
+          fi
+        else
+          echo "::warning::version $ver is not $pin_version, the release of this action, so the action has no pin of its files: the install script of $ver runs as $base serves it, with no check of this step. Use the action at the tag of that release (uses: TuxCare/tuxcarectl-action@$ver) to check it."
+          # The install script of the SAME release, so the wrapper and the
+          # binary can never disagree about how a download is verified.
+          curl -fsSL "$base/$ver/install.sh" -o "$RUNNER_TEMP/securechain-install.sh"
+        fi
         # Both names of each variable (SC-3289): the script of a release
         # since the rename reads TUXCARE_<X> first, so a TUXCARE_VERSION of
         # the job beat the pin of this step; the script of an older release
-        # reads only SECURECHAIN_<X>.
+        # reads only SECURECHAIN_<X>. An empty TUXCARE_CHECKSUMS_FILE counts
+        # as unset, so a list of the job never reaches the script.
         TUXCARE_VERSION="$ver" SECURECHAIN_VERSION="$ver" \
           TUXCARE_INSTALL_DIR="$bin" SECURECHAIN_INSTALL_DIR="$bin" \
           TUXCARE_DOWNLOAD_BASE="$base" SECURECHAIN_DOWNLOAD_BASE="$base" \
+          TUXCARE_CHECKSUMS_FILE="$sums" SECURECHAIN_CHECKSUMS_FILE="$sums" \
           sh "$RUNNER_TEMP/securechain-install.sh"
         echo "$bin" >> "$GITHUB_PATH"
         "$bin/securechain" version

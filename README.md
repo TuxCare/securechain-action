@@ -10,10 +10,18 @@ Move to `TuxCare/tuxcarectl-action` when you can.
 
 This repository holds no CLI source. The action downloads the released binary
 for a **pinned** version through the same install script every customer uses
-(`https://repo.tuxcare.cloud/get/tuxcarectl`),
-verifies its checksum against the release's `checksums.txt` before anything
-runs, then runs `securechain check`. The default version is the release this
-action was published with: `v0.1.109`.
+(`https://repo.tuxcare.cloud/get/tuxcarectl`).
+For the default version, the release this action was published with, the
+action holds the sha256 of that release's `checksums.txt`. Before anything
+runs, it checks the `checksums.txt` of the download host against that
+sha256, and the install script against its line in that list. The install
+script then checks the binary against the same list, and checks the TuxCare
+signature of the list when `openssl` is installed. A host that serves other
+files stops the step with exit 7. For another `version` the action has no
+sha256: it prints a warning, and only the install script of that release
+checks the download. Pin the action at the tag of that release instead. Then
+the action runs `securechain check`. The default version is the release this
+action was published with: `v0.1.110`.
 
 With `command: registry` the action writes the registry credential into a
 directory for the job, for the job's own install step, and runs no gate. A
@@ -105,7 +113,7 @@ job that has `id-token: write` for another service and keeps its portal
 token in a secret changes nothing.
 
 `@v0` follows the promoted release of the 0.x line: a new release reaches
-`@v0` after a soak of 48 hours. `@v0.1.109` pins one release of the
+`@v0` after a soak of 48 hours. `@v0.1.110` pins one release of the
 action, which pins one release of the CLI, and a pin can name a new release
 on the day of its tag.
 
@@ -147,7 +155,7 @@ its home directory, and bun's `.npmrc` with it.
 
 | input | default | meaning |
 |---|---|---|
-| `version` | `v0.1.109` | CLI release to run, `vX.Y.Z`. Checksum-verified. |
+| `version` | `v0.1.110` | CLI release to run, `vX.Y.Z`. The default release is pinned by the sha256 of its `checksums.txt`; another release gets a warning. |
 | `command` | `check` | `check` is the gate; `status` reads without gating; `registry` writes the job directory for a later install step and runs no gate |
 | `dir` | `.` | project root |
 | `args` | | extra arguments, e.g. `--fail-on medium --baseline .securechain-baseline` |
