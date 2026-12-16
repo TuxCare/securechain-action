@@ -16,9 +16,9 @@
 # "latest" is never used: a gate whose binary changes under a pipeline is not
 # a gate.
 #
-# This file is rendered by the release pipeline: v0.1.113 is the CLI
+# This file is rendered by the release pipeline: v0.1.114 is the CLI
 # release the wrapper was published with, and the wrapper's own tag is that
-# same version; 5765edf53f9ada04ead1f2a433ad90c19a5343328f5c0a54ef540de6c1b10642 is the sha256 of checksums.txt of
+# same version; 60630b797196f3eac930cc509cca8c1d5e8888f035649c12de7939d7376d2c3f is the sha256 of checksums.txt of
 # that release (SC-6075). Edit the source in the securechain-cli repository under
 # tools/release/github-action/, never this copy.
 name: SecureChain
@@ -36,7 +36,7 @@ inputs:
       Another release is checked only by its own install script, with a
       warning: use the action at the tag of that release to pin it.
     required: false
-    default: "v0.1.113"
+    default: "v0.1.114"
   command:
     description: >-
       The subcommand to run. `check` is the gate; `status` reads without
@@ -124,8 +124,8 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      # The pin of the release (SC-6075): 5765edf53f9ada04ead1f2a433ad90c19a5343328f5c0a54ef540de6c1b10642 is the sha256
-      # of checksums.txt of v0.1.113, which the release wrote into this
+      # The pin of the release (SC-6075): 60630b797196f3eac930cc509cca8c1d5e8888f035649c12de7939d7376d2c3f is the sha256
+      # of checksums.txt of v0.1.114, which the release wrote into this
       # file after it checked the TuxCare signature of the list. The step
       # checks the checksums.txt of the host against the pin, then
       # install.sh against its line in that list, and gives the script the
@@ -142,8 +142,8 @@ runs:
         base="https://repo.tuxcare.cloud/get"
         bin="$RUNNER_TEMP/securechain-bin"
         mkdir -p "$bin"
-        pin_version="v0.1.113"
-        pin_sums="5765edf53f9ada04ead1f2a433ad90c19a5343328f5c0a54ef540de6c1b10642"
+        pin_version="v0.1.114"
+        pin_sums="60630b797196f3eac930cc509cca8c1d5e8888f035649c12de7939d7376d2c3f"
         sha256_of() {
           if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1" | cut -d' ' -f1
           elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | cut -d' ' -f1
