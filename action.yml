@@ -16,9 +16,9 @@
 # "latest" is never used: a gate whose binary changes under a pipeline is not
 # a gate.
 #
-# This file is rendered by the release pipeline: v0.1.117 is the CLI
+# This file is rendered by the release pipeline: v0.1.119 is the CLI
 # release the wrapper was published with, and the wrapper's own tag is that
-# same version; eb5b1672dcccab7001a3d84256078fb2e7982e7eb719056686087b7f787434ce is the sha256 of checksums.txt of
+# same version; fa96bcff953c0e4627e9bda20e761b12f02df4184acb548621ee009ceb4320fb is the sha256 of checksums.txt of
 # that release (SC-6075). Edit the source in the securechain-cli repository under
 # tools/release/github-action/, never this copy.
 name: SecureChain
@@ -36,7 +36,7 @@ inputs:
       Another release is checked only by its own install script, with a
       warning: use the action at the tag of that release to pin it.
     required: false
-    default: "v0.1.117"
+    default: "v0.1.119"
   command:
     description: >-
       The subcommand to run. `check` is the gate; `status` reads without
@@ -124,8 +124,8 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      # The pin of the release (SC-6075): eb5b1672dcccab7001a3d84256078fb2e7982e7eb719056686087b7f787434ce is the sha256
-      # of checksums.txt of v0.1.117, which the release wrote into this
+      # The pin of the release (SC-6075): fa96bcff953c0e4627e9bda20e761b12f02df4184acb548621ee009ceb4320fb is the sha256
+      # of checksums.txt of v0.1.119, which the release wrote into this
       # file after it checked the TuxCare signature of the list. The step
       # checks the checksums.txt of the host against the pin, then
       # install.sh against its line in that list, and gives the script the
@@ -142,8 +142,8 @@ runs:
         base="https://repo.tuxcare.cloud/get"
         bin="$RUNNER_TEMP/securechain-bin"
         mkdir -p "$bin"
-        pin_version="v0.1.117"
-        pin_sums="eb5b1672dcccab7001a3d84256078fb2e7982e7eb719056686087b7f787434ce"
+        pin_version="v0.1.119"
+        pin_sums="fa96bcff953c0e4627e9bda20e761b12f02df4184acb548621ee009ceb4320fb"
         sha256_of() {
           if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1" | cut -d' ' -f1
           elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | cut -d' ' -f1
@@ -183,10 +183,15 @@ runs:
         # since the rename reads TUXCARE_<X> first, so a TUXCARE_VERSION of
         # the job beat the pin of this step; the script of an older release
         # reads only SECURECHAIN_<X>. An empty TUXCARE_CHECKSUMS_FILE counts
-        # as unset, so a list of the job never reaches the script.
+        # as unset, so a list of the job never reaches the script. The step
+        # downloads only from $base, repo.tuxcare.cloud, which needs no
+        # credential: both names of the auth header are empty, so the header
+        # of a private mirror in the env of the workflow stays with that
+        # mirror and never goes to $base (SC-7894).
         TUXCARE_VERSION="$ver" SECURECHAIN_VERSION="$ver" \
           TUXCARE_INSTALL_DIR="$bin" SECURECHAIN_INSTALL_DIR="$bin" \
           TUXCARE_DOWNLOAD_BASE="$base" SECURECHAIN_DOWNLOAD_BASE="$base" \
+          TUXCARE_AUTH_HEADER= SECURECHAIN_AUTH_HEADER= \
           TUXCARE_CHECKSUMS_FILE="$sums" SECURECHAIN_CHECKSUMS_FILE="$sums" \
           sh "$RUNNER_TEMP/securechain-install.sh"
         echo "$bin" >> "$GITHUB_PATH"
