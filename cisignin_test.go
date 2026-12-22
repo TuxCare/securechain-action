@@ -235,49 +235,14 @@ func TestPortalTokenIsOptionalAndPortalURLIsAnInput(t *testing.T) {
 	}
 }
 
-// The README and doc 17 show the job of the CI sign-in: the permission
-// id-token: write and portal-url, with no portal-token. Review of SC-1473
-// (round 1, Codex): GitHub gives ACTIONS_ID_TOKEN_REQUEST_TOKEN and
-// ACTIONS_ID_TOKEN_REQUEST_URL to each step of such a job, the customer's
-// own npm ci too, and with them an install script gets an OIDC token for
-// the portal and trades it for a portal token. Each example removes them in
-// its install step.
-func TestTheExamplesOfTheCISignInRemoveTheTokenServiceFromTheInstall(t *testing.T) {
-	const unset = "unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL"
-	for _, path := range []string{"README.md", "../../../docs/17-getting-started.md"} {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc := string(b)
-		if !strings.Contains(doc, "portal-url:") {
-			t.Errorf("%s does not show portal-url", path)
-		}
-		// The text after the first id-token: write is the example of the
-		// CI sign-in (and the prose after it). Each npm ci there comes
-		// right after the line that removes the two variables.
-		_, example, ok := strings.Cut(doc, "id-token: write")
-		if !ok {
-			t.Errorf("%s does not show id-token: write", path)
-			continue
-		}
-		installs := 0
-		prev := ""
-		for _, line := range strings.Split(example, "\n") {
-			l := strings.TrimSpace(line)
-			if l == "npm ci" || strings.HasSuffix(l, "run: npm ci") {
-				installs++
-				if prev != unset {
-					t.Errorf("%s: the install step %q of the CI sign-in keeps the token service of the runner", path, l)
-				}
-			}
-			prev = l
-		}
-		if installs == 0 {
-			t.Errorf("%s: the example of the CI sign-in has no install step", path)
-		}
-	}
-}
+// The examples of the README and of doc 17 (the job with portal-token, and
+// the jobs of the CI sign-in) are texts of ciExamples of tools/installcall:
+// TestEachCIExampleIsOneReviewedText compares each code block of the two
+// files with its text, letter for letter (SC-8084). A job with a token runs
+// no install script of the dependencies there. The test of SC-1473 that
+// stood here asked for an unset of the two variables of the token service
+// before npm ci: the unset does not keep them from an install script, which
+// reads them in /proc/<pid>/environ of the shell of the step (doc 10).
 
 // No step of the action gives the portal token the name TUXCARE_PORTAL_TOKEN
 // (SC-2799, review 1): a `version` from before the rename removes only
