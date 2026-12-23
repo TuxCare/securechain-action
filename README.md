@@ -21,7 +21,7 @@ files stops the step with exit 7. For another `version` the action has no
 sha256: it prints a warning, and only the install script of that release
 checks the download. Pin the action at the tag of that release instead. Then
 the action runs `securechain check`. The default version is the release this
-action was published with: `v0.1.121`.
+action was published with: `v0.1.122`.
 
 With `command: registry` the action writes the registry credential into a
 directory for the job, for the job's own install step, and runs no gate. A
@@ -156,19 +156,17 @@ These cases keep a portal token in reach of the code of your dependencies:
 - A Maven or Gradle project runs its build in the job of the gate:
   `securechain check` runs `mvn`, `gradle`, or the `./gradlew` of the project
   to read the tree. This runs the build scripts, the plugins, and the build
-  extensions of the project, and the wrapper jar of Gradle (doc 10). `check`
-  has no option that keeps the build out. So do one of these:
-  - Run `sca` in two jobs of your own in place of the gate (doc 03, "Two
-    jobs: the build of a Maven or Gradle project in a job with no token"). A
-    job with no portal token and no `id-token: write` runs `tuxcarectl sbom
-    --preview --output sbom-preview.json --save-jvm-trees jvm-trees.json`,
-    and uploads `jvm-trees.json` as an artifact. A job with the token names
-    the first job in `needs`, downloads the artifact, runs `tuxcarectl sca
-    --jvm-trees jvm-trees.json --fail-on high`, and starts no build. Both jobs
-    need the same CLI release, a release after v0.1.120, and a git checkout of
-    the same commit. Run the job with the token on a runner as the last case
-    of this list says. This gate fails on vulnerabilities. It does not fail on
-    a tree that is not hardened, as `check` does.
+  extensions of the project, and the wrapper jar of Gradle (doc 10). So do
+  one of these:
+  - Run the build in a job of your own with no token, and give the gate the
+    file of that job (doc 03, "Two jobs: the build of a Maven or Gradle
+    project in a job with no token"). That job runs `tuxcarectl sbom --preview
+    --save-jvm-trees`, and the gate gets the input `args: --jvm-trees
+    jvm-trees.json`. Then `check --jvm-trees` reads the file, and starts no
+    `mvn`, `gradle`, or `gradlew`. Use the example of "Maven and Gradle: two
+    jobs", below, whole. It has the build, the gate, and `sca --jvm-trees` for
+    the malicious packages. It is also the one place of the rules of these
+    jobs.
   - Or accept the risk: run the action only on code that you trust, for
     example the protected branches, with a token of this one repository that
     expires (the portal preset "CI token (one repository)").
@@ -199,7 +197,7 @@ job that has `id-token: write` for another service and keeps its portal
 token in a secret changes nothing.
 
 `@v0` follows the promoted release of the 0.x line: a new release reaches
-`@v0` after a soak of 48 hours. `@v0.1.121` pins one release of the
+`@v0` after a soak of 48 hours. `@v0.1.122` pins one release of the
 action, which pins one release of the CLI, and a pin can name a new release
 on the day of its tag.
 
@@ -237,12 +235,97 @@ use, so give that use `if: always()`: a failed install skips it otherwise. The
 runner empties `$RUNNER_TEMP` after each job, but a self-hosted runner keeps
 its home directory, and bun's `.npmrc` with it.
 
+### Maven and Gradle: two jobs
+
+The job `tree` runs the build of the project, and holds no portal token. The
+job `securechain` holds the token, reads the file of the job `tree`, and
+starts no `mvn`, `gradle`, or `gradlew` (doc 03, "Two jobs: the build of a
+Maven or Gradle project in a job with no token"). Its first use of the action
+is the gate of the hardening (`check`). Its second use is the gate of the
+vulnerabilities and of the malicious packages (`sca`). Use the example whole.
+The points below it are the rules of the jobs, and this section is their one
+place:
+
+```yaml
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tree:                       # the build: no portal token, no id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: TuxCare/tuxcarectl-action@v0
+        with:
+          command: sbom
+          args: --preview --output sbom-preview.json --save-jvm-trees jvm-trees.json
+          registry-login: none
+      - uses: actions/upload-artifact@v4
+        with: { name: jvm-trees, path: jvm-trees.json }
+  securechain:                # the token: no mvn, gradle or gradlew starts here
+    needs: tree
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # for the SARIF upload
+    steps:
+      - uses: actions/checkout@v4
+      # After the checkout, which removes each file that git does not track.
+      - uses: actions/download-artifact@v4
+        with: { name: jvm-trees }
+      - uses: TuxCare/tuxcarectl-action@v0
+        with:
+          portal-token: ${{ secrets.TUXCARE_PORTAL_TOKEN }}
+          args: --jvm-trees jvm-trees.json
+          registry-login: none
+      - uses: TuxCare/tuxcarectl-action@v0
+        if: always()
+        with:
+          command: sca
+          portal-token: ${{ secrets.TUXCARE_PORTAL_TOKEN }}
+          args: --jvm-trees jvm-trees.json --fail-on high
+          registry-login: none
+```
+
+- **The job `tree`** gets no portal token: no `portal-token`, no secret that
+  holds the token, and no `id-token: write`, also not from the `permissions`
+  of the workflow. Its use of the action runs `tuxcarectl sbom --preview`,
+  which needs no token and sends nothing, with `registry-login: none`: the
+  default asks the portal for the registry credential, and that needs the
+  token. A hardened project resolves TuxCare
+  builds, so this job needs the TuxCare registry in the Maven `settings.xml`
+  or in a Gradle init script, and the variable `TUXCARE_TOKEN` (doc 03, "Two
+  jobs: the build of a Maven or Gradle project in a job with no token", "A
+  hardened project needs the TuxCare registry in the first job").
+- **Each use of the action in the job `securechain`** follows the same rules:
+  the two of the example, and each one that you add.
+  1. Its `args` holds `--jvm-trees jvm-trees.json`.
+  2. It has `registry-login: none`. The job installs nothing. Without it, the
+     action first asks the portal for the registry credential, and a
+     workspace with no registry credential stops the step at exit 3.
+  3. It gets the portal inputs. For the CI sign-in, that is `portal-url` and
+     no `portal-token`, with `id-token: write` in the `permissions` of the
+     job `securechain` alone.
+- **The job `securechain`** names the job `tree` in `needs`, downloads the
+  file after its checkout, and has no step that runs the build. Run it on a
+  runner as the last case of the list above says.
+- **One ref of the action, and one `version`, in the two jobs.** The two jobs
+  then run one CLI release, a release after v0.1.120. A job `securechain`
+  with another release than the job `tree` stops at exit 5.
+- **Keep both gates.** `check` fails on a tree that is not hardened. It asks
+  no verdict on the packages of a Maven or Gradle tree, and the build of the
+  job `tree` downloads its packages outside the guard. `sca` fails on
+  vulnerabilities, and on a malicious package of the tree at any rating.
+  `if: always()` runs it also after a `check` that failed.
+
 ## Inputs
 
 | input | default | meaning |
 |---|---|---|
-| `version` | `v0.1.121` | CLI release to run, `vX.Y.Z`. The default release is pinned by the sha256 of its `checksums.txt`; another release gets a warning. |
-| `command` | `check` | `check` is the gate; `status` reads without gating; `registry` writes the job directory for a later install step and runs no gate |
+| `version` | `v0.1.122` | CLI release to run, `vX.Y.Z`. The default release is pinned by the sha256 of its `checksums.txt`; another release gets a warning. |
+| `command` | `check` | `check` is the gate; `status` reads without gating; `registry` writes the job directory for a later install step and runs no gate. Each other command of the CLI runs as it is, with `--dir` and `args` (`sca`, `sbom`) |
 | `dir` | `.` | project root |
 | `args` | | extra arguments, e.g. `--fail-on medium --baseline .securechain-baseline` |
 | `portal-token` | | TuxCare portal token, passed to the CLI as `SECURECHAIN_PORTAL_TOKEN`, the name that each CLI version reads and keeps from the programs it starts; a `TUXCARE_PORTAL_TOKEN` of the job is unset. Leave it out for the CI sign-in (above) |
