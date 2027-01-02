@@ -23,6 +23,7 @@ import (
 
 	"gitlab.corp.cloudlinux.com/els-automation/securechain-cli/internal/client/auth"
 	"gitlab.corp.cloudlinux.com/els-automation/securechain-cli/internal/client/portal/portaltest"
+	"gitlab.corp.cloudlinux.com/els-automation/securechain-cli/internal/envname/envtest"
 	"gitlab.corp.cloudlinux.com/els-automation/securechain-cli/internal/registrycred"
 	"gitlab.tuxcare.com/i/securechain-coverage/wire"
 )
@@ -44,6 +45,11 @@ var fakeNpmDir string
 // deferred RemoveAll runs: os.Exit skips deferred calls, and each run
 // left a 39 MB binary in the temporary directory.
 func TestMain(m *testing.M) {
+	// The tests read the English lines of the CLI, on a German terminal too.
+	if err := envtest.EnglishLocale(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	os.Exit(buildAndRun(m))
 }
 
@@ -979,15 +985,21 @@ func TestTwoJobsOnOneHomeLeaveNoTokenInBunsFile(t *testing.T) {
 func TestCommandRegistryNoticesThatBunsKeyStaysUntilTheGatesUse(t *testing.T) {
 	bin := securechainBinaryOrSkip(t)
 	for _, tc := range []struct {
-		name, command, lock string
-		notice              bool
+		name, command, lock, language string
+		notice                        bool
 	}{
-		{"command: registry, bun gets the key", "registry", cleanBunLock, true},
-		{"command: registry, bun gets nothing", "registry", foreignBunLock, false},
-		{"the gate's use", "check", cleanBunLock, false},
+		{"command: registry, bun gets the key", "registry", cleanBunLock, "", true},
+		// The step finds the written file by an English line of the CLI, and
+		// a job chooses German with this variable (SC-9088).
+		{"command: registry in a German job", "registry", cleanBunLock, "de", true},
+		{"command: registry, bun gets nothing", "registry", foreignBunLock, "", false},
+		{"the gate's use", "check", cleanBunLock, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j := newJob(t, fakePortal(t), "job-dir", tc.command)
+			if tc.language != "" {
+				j.vars["TUXCARE_LANGUAGE"] = tc.language
+			}
 			stdout, stderr, err := j.run(t, bin, registryCredentialScript(t), projectWith(t, "bun.lock", tc.lock))
 			if err != nil {
 				t.Fatalf("the credential step failed: %v\n%s%s", err, stdout, stderr)

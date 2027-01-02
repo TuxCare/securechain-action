@@ -16,9 +16,9 @@
 # "latest" is never used: a gate whose binary changes under a pipeline is not
 # a gate.
 #
-# This file is rendered by the release pipeline: v0.1.130 is the CLI
+# This file is rendered by the release pipeline: v0.1.131 is the CLI
 # release the wrapper was published with, and the wrapper's own tag is that
-# same version; 3112597afc1903c72a91a08eb931b6a17728dfbe08bec403a6d6321f0de3e96e is the sha256 of checksums.txt of
+# same version; 6c1f2282c08207616dda4aee7ab4a4c7b75c2c27965cbc0dfcadfda1bcd7267a is the sha256 of checksums.txt of
 # that release (SC-6075). Edit the source in the securechain-cli repository under
 # tools/release/github-action/, never this copy.
 name: SecureChain
@@ -36,7 +36,7 @@ inputs:
       Another release is checked only by its own install script, with a
       warning: use the action at the tag of that release to pin it.
     required: false
-    default: "v0.1.130"
+    default: "v0.1.131"
   command:
     description: >-
       The subcommand to run. `check` is the gate; `status` reads without
@@ -124,8 +124,8 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      # The pin of the release (SC-6075): 3112597afc1903c72a91a08eb931b6a17728dfbe08bec403a6d6321f0de3e96e is the sha256
-      # of checksums.txt of v0.1.130, which the release wrote into this
+      # The pin of the release (SC-6075): 6c1f2282c08207616dda4aee7ab4a4c7b75c2c27965cbc0dfcadfda1bcd7267a is the sha256
+      # of checksums.txt of v0.1.131, which the release wrote into this
       # file after it checked the TuxCare signature of the list. The step
       # checks the checksums.txt of the host against the pin, then
       # install.sh against its line in that list, and gives the script the
@@ -142,8 +142,8 @@ runs:
         base="https://repo.tuxcare.cloud/get"
         bin="$RUNNER_TEMP/securechain-bin"
         mkdir -p "$bin"
-        pin_version="v0.1.130"
-        pin_sums="3112597afc1903c72a91a08eb931b6a17728dfbe08bec403a6d6321f0de3e96e"
+        pin_version="v0.1.131"
+        pin_sums="6c1f2282c08207616dda4aee7ab4a4c7b75c2c27965cbc0dfcadfda1bcd7267a"
         sha256_of() {
           if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1" | cut -d' ' -f1
           elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | cut -d' ' -f1
@@ -328,7 +328,10 @@ runs:
             echo "securechain: $bunrc is a symbolic link, and the CI step writes no credential through one: bun gets no registry credential (doc 03)"
           else
             rc=0
-            securechain registry login --dir "$DIR" --ecosystem bun --job-dir "$jobdir" --job-process "$PPID" \
+            # In English in each language of the job (TUXCARE_LANGUAGE, and its
+            # old name): the grep below reads the line of the written file.
+            TUXCARE_LANGUAGE=en SECURECHAIN_LANGUAGE=en \
+              securechain registry login --dir "$DIR" --ecosystem bun --job-dir "$jobdir" --job-process "$PPID" \
               > "$jobdir/bun-login.out" || rc=$?
             cat "$jobdir/bun-login.out"
             # command: registry runs no last step, so bun's key stays in the
